@@ -1,33 +1,25 @@
-const { db, reloadDb } = require('../db');
+const mongoose = require('mongoose');
 
-const User = {
-    create: async (userData) => {
-        reloadDb(); // Ensure db is up to date
-        const newUser = {
-            id: Date.now().toString(),
-            name: userData.name,
-            email: userData.email,
-            password: userData.password,
-            createdAt: new Date()
-        };
-        db.get('users').push(newUser).write();
-        return newUser;
+const userSchema = new mongoose.Schema({
+    name: {
+        type: String,
+        required: true
     },
-
-    findByEmail: (email) => {
-        reloadDb(); 
-        return db.get('users').find({ email }).value();
+    email: {
+        type: String,
+        required: true,
+        unique: true,
+        trim: true,
+        lowercase: true
     },
-
-    findById: (id) => {
-        reloadDb(); 
-        return db.get('users').find({ id }).value();
+    password: {
+        type: String,
+        required: true
     },
-
-    getAll: () => {
-        reloadDb(); 
-        return db.get('users').value();
+    createdAt: {
+        type: Date,
+        default: Date.now
     }
-};
+});
 
-module.exports = User;
+module.exports = mongoose.model('User', userSchema);

@@ -1,6 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
-const { db, reloadDb } = require('../db');
+const Game = require('../models/Game');
+const Stat = require('../models/Stat');
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'guess-master-secret-key-2024';
@@ -22,31 +23,26 @@ const authenticate = (req, res, next) => {
 };
 
 // Start a new game
-router.post('/start', authenticate, (req, res) => {
+router.post('/start', authenticate, async (req, res) => {
     try {
-        reloadDb();
         const { minNumber = 1, maxNumber = 100, maxAttempts = 10 } = req.body;
 
         // Generate random target number
         const targetNumber = Math.floor(Math.random() * (maxNumber - minNumber + 1)) + minNumber;
 
-        const newGame = {
-            id: Date.now().toString(),
-            oderId: req.userId,
+        const newGame = await Game.create({
+            userId: req.userId,
             targetNumber,
             minNumber,
             maxNumber,
             maxAttempts,
             attemptsUsed: 0,
             guesses: [],
-            status: 'active', // active, won, lost
-            createdAt: new Date()
-        };
-
-        db.get('games').push(newGame).write();
+            status: 'active'
+        });
 
         res.json({
-            gameId: newGame.id,
+            gameId: newGame._id,
             minNumber,
             maxNumber,
             maxAttempts,
@@ -60,12 +56,11 @@ router.post('/start', authenticate, (req, res) => {
 });
 
 // Make a guess
-router.post('/guess', authenticate, (req, res) => {
+router.post('/guess', authenticate, async (req, res) => {
     try {
-        reloadDb();
         const { gameId, guess } = req.body;
 
-        const game = db.get('games').find({ id: gameId, oderId: req.userId }).value();
+        const game = await Game.findOne({ _id: gameId, userId: req.userId });
 
         if (!game) {
             return res.status(404).json({ message: 'Game not found' });
@@ -92,20 +87,20 @@ router.post('/guess', authenticate, (req, res) => {
             newStatus = 'won';
             hint = 'correct';
             // Update user stats
-            updateStats(req.userId, true, newAttemptsUsed);
+            await updateStats(req.userId, true, newAttemptsUsed);
         } else if (newAttemptsUsed >= game.maxAttempts) {
             newStatus = 'lost';
             hint = numGuess < game.targetNumber ? 'higher' : 'lower';
-            updateStats(req.userId, false, newAttemptsUsed);
+            await updateStats(req.userId, false, newAttemptsUsed);
         }
         else {
             hint = numGuess < game.targetNumber ? 'higher' : 'lower';
         }
 
-        db.get('games')
-            .find({ id: gameId })
-            .assign({ attemptsUsed: newAttemptsUsed, guesses: newGuesses, status: newStatus })
-            .write();
+        game.attemptsUsed = newAttemptsUsed;
+        game.guesses = newGuesses;
+        game.status = newStatus;
+        await game.save();
 
         const response = {
             hint,
@@ -127,14 +122,13 @@ router.post('/guess', authenticate, (req, res) => {
 });
 
 // Get user stats
-router.get('/stats', authenticate, (req, res) => {
+router.get('/stats', authenticate, async (req, res) => {
     try {
-        reloadDb();
-        let stats = db.get('stats').find({ oderId: req.userId }).value();
+        let stats = await Stat.findOne({ userId: req.userId });
 
         if (!stats) {
             stats = {
-                oderId: req.userId,
+                userId: req.userId,
                 currentStreak: 0,
                 bestScore: null,
                 totalGames: 0,
@@ -157,39 +151,38 @@ router.get('/stats', authenticate, (req, res) => {
 });
 
 // Helper function to update stats
-function updateStats(userId, won, attempts) {
-    reloadDb();
-    let stats = db.get('stats').find({ oderId: userId }).value();
+async function updateStats(userId, won, attempts) {
+    try {
+        let stats = await Stat.findOne({ userId });
 
-    if (!stats) {
-        stats = {
-            id: Date.now().toString(),
-            oderId: userId,
-            currentStreak: 0,
-            bestScore: null,
-            totalGames: 0,
-            wins: 0,
-            losses: 0
-        };
-        db.get('stats').push(stats).write();
-    }
-
-    const updates = {
-        totalGames: stats.totalGames + 1
-    };
-
-    if (won) {
-        updates.wins = stats.wins + 1;
-        updates.currentStreak = stats.currentStreak + 1;
-        if (stats.bestScore === null || attempts < stats.bestScore) {
-            updates.bestScore = attempts;
+        if (!stats) {
+            stats = new Stat({
+                userId: userId,
+                currentStreak: 0,
+                bestScore: null,
+                totalGames: 0,
+                wins: 0,
+                losses: 0
+            });
         }
-    } else {
-        updates.losses = stats.losses + 1;
-        updates.currentStreak = 0;
-    }
 
-    db.get('stats').find({ oderId: userId }).assign(updates).write();
+        stats.totalGames += 1;
+
+        if (won) {
+            stats.wins += 1;
+            stats.currentStreak += 1;
+            if (stats.bestScore === null || attempts < stats.bestScore) {
+                stats.bestScore = attempts;
+            }
+        } else {
+            stats.losses += 1;
+            stats.currentStreak = 0;
+        }
+
+        await stats.save();
+    } catch (error) {
+        console.error('Update stats error:', error);
+    }
 }
 
 module.exports = router;

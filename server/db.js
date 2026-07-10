@@ -1,21 +1,14 @@
-const low = require('lowdb');
-const FileSync = require('lowdb/adapters/FileSync');
-const path = require('path');
+const mongoose = require('mongoose');
 
-let db;
-let adapter;
-
-try {
-    adapter = new FileSync(path.join(__dirname, 'db.json'));
-    db = low(adapter);
-    db.defaults({ users: [], games: [], stats: [] }).write();
-} catch (error) {
-    console.error('Error creating or writing to db.json:', error);
-}
-
-const reloadDb = () => {
-    // Re-read the database from the file
-    db.read();
+const connectDB = async () => {
+    try {
+        console.log('Connecting to MongoDB...');
+        const conn = await mongoose.connect(process.env.MONGODB_URI);
+        console.log(`MongoDB Connected: ${conn.connection.host}`);
+    } catch (error) {
+        console.error(`Error: ${error.message}`);
+        process.exit(1);
+    }
 };
 
-module.exports = { db, reloadDb };
+module.exports = connectDB;

@@ -12,24 +12,29 @@ router.post('/register', async (req, res) => {
     try {
         const { name, email, password } = req.body;
 
+        const cleanEmail = email ? email.trim().toLowerCase() : '';
+        const cleanPassword = password ? password.trim() : '';
+
         // Check if user already exists
-        const existingUser = User.findByEmail(email);
+        const existingUser = await User.findOne({ email: cleanEmail });
         if (existingUser) {
             return res.status(400).json({ message: 'User already exists with this email' });
         }
 
         // Hash password
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(cleanPassword, salt);
 
         // Create user
         const user = await User.create({
             name,
-            email,
-            password
+            email: cleanEmail,
+            password: hashedPassword
         });
 
         res.status(201).json({
             message: 'Registration successful! Please login.',
-            user: { id: user.id, name: user.name, email: user.email }
+            user: { id: user._id, name: user.name, email: user.email }
         });
     } catch (error) {
         console.error('Registration error:', error);
@@ -43,31 +48,25 @@ router.post('/login', async (req, res) => {
         const { email, password } = req.body;
 
         // Clean inputs
-        const cleanEmail = email ? email.trim() : '';
-        const cleanPassword = password ? password.trim() : ''; // Basic trim for now, strict passwords might need spaces but for this app it's checking plain text match against db logic which likely didn't save with spaces if created via UI usually, but actually the registration might have saved with spaces! 
-
-        // Initial thought: if registration saved with spaces, we need to match that.
-        // Let's check how registration saves.
-
+        const cleanEmail = email ? email.trim().toLowerCase() : '';
+        const cleanPassword = password ? password.trim() : '';
 
         // Find user
-        console.log('Login attempt:', { email: cleanEmail, password: cleanPassword }); // DEBUG
-        const user = User.findByEmail(cleanEmail);
-        console.log('User found:', user); // DEBUG
+        const user = await User.findOne({ email: cleanEmail });
 
         if (!user) {
-            console.log('User not found in DB'); // DEBUG
             return res.status(401).json({ message: 'Invalid email or password' });
         }
 
         // Check password
-        if (cleanPassword !== user.password) {
+        const isMatch = await bcrypt.compare(cleanPassword, user.password);
+        if (!isMatch) {
             return res.status(401).json({ message: 'Invalid email or password' });
         }
 
         // Generate JWT token
         const token = jwt.sign(
-            { userId: user.id, email: user.email },
+            { userId: user._id, email: user.email },
             JWT_SECRET,
             { expiresIn: '7d' }
         );
@@ -75,7 +74,7 @@ router.post('/login', async (req, res) => {
         res.json({
             message: 'Login successful',
             token,
-            user: { id: user.id, name: user.name, email: user.email }
+            user: { id: user._id, name: user.name, email: user.email }
         });
     } catch (error) {
         console.error('Login error:', error);
@@ -94,12 +93,12 @@ router.get('/me', async (req, res) => {
         const token = authHeader.split(' ')[1];
         const decoded = jwt.verify(token, JWT_SECRET);
 
-        const user = User.findById(decoded.userId);
+        const user = await User.findById(decoded.userId);
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
 
-        res.json({ user: { id: user.id, name: user.name, email: user.email } });
+        res.json({ user: { id: user._id, name: user.name, email: user.email } });
     } catch (error) {
         console.error('Auth check error:', error);
         res.status(401).json({ message: 'Invalid or expired token' });
@@ -112,10 +111,13 @@ router.post('/logout', (req, res) => {
 });
 
 // Debug: Get all users (Remove this in production)
-router.get('/debug/users', (req, res) => {
-    console.log('--- DEBUG: GET /debug/users hit ---');
-    const allUsers = User.getAll ? User.getAll() : [];
-    res.json(allUsers);
+router.get('/debug/users', async (req, res) => {
+    try {
+        const allUsers = await User.find({});
+        res.json(allUsers);
+    } catch (error) {
+        res.status(500).json({ message: 'Error fetching users' });
+    }
 });
 
 module.exports = router;
