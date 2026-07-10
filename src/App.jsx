@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react'
-import { AuthProvider } from './context/AuthContext'
 import Navbar from './components/Navbar'
 import GamePage from './components/GamePage'
 
@@ -25,18 +24,17 @@ export default function App() {
   };
 
   return (
-    <AuthProvider>
-      <div className="app">
-        <Navbar
-          onNewGame={handleNewGame}
-          onSettingsApply={handleSettingsApply}
-          gameSettings={gameSettings}
-        />
-        {/* Main content area */}
-        <main className="main-content">
-          <GamePage ref={gameRef} settings={gameSettings} />
-        </main>
-      </div>
-    </AuthProvider>
+    <div className="app">
+      <Navbar
+        onNewGame={handleNewGame}
+        onSettingsApply={handleSettingsApply}
+        gameSettings={gameSettings}
+      />
+      {/* Main content area */}
+      <main className="main-content">
+        <GamePage ref={gameRef} settings={gameSettings} />
+      </main>
+    </div>
   )
 }
+

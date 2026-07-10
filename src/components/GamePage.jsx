@@ -1,124 +1,122 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
-import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
 import { FaFire, FaTrophy, FaGamepad, FaArrowRight } from 'react-icons/fa';
 import './GamePage.css';
 
-const API_URL = 'http://localhost:5005/api';
-
 const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
-    const { isAuthenticated } = useAuth();
     const [gameState, setGameState] = useState(null);
     const [guess, setGuess] = useState('');
     const [feedback, setFeedback] = useState(null);
     const [stats, setStats] = useState({ currentStreak: 0, bestScore: null, totalGames: 0 });
-    const [loading, setLoading] = useState(false);
     const [showGameOver, setShowGameOver] = useState(false);
 
+    // Load stats from localStorage on mount
     useEffect(() => {
-        if (isAuthenticated) {
-            fetchStats();
-            startNewGame();
+        const savedStats = localStorage.getItem('guessmaster_stats');
+        if (savedStats) {
+            try {
+                setStats(JSON.parse(savedStats));
+            } catch (e) {
+                console.error('Failed to parse saved stats:', e);
+            }
         }
-    }, [isAuthenticated]);
+        startNewGame();
+    }, []);
+
+    // Also restart game if settings change
+    useEffect(() => {
+        startNewGame();
+    }, [settings.minNumber, settings.maxNumber, settings.maxAttempts]);
 
     // Expose startNewGame to parent via ref
     useImperativeHandle(ref, () => ({
         startNewGame: (customSettings) => startNewGame(customSettings)
     }));
 
-    const getAuthHeaders = () => {
-        const token = localStorage.getItem('token');
-        return { Authorization: `Bearer ${token}` };
+    const startNewGame = (customSettings) => {
+        const gameConfig = customSettings || settings;
+        const min = gameConfig.minNumber !== undefined ? Number(gameConfig.minNumber) : 1;
+        const max = gameConfig.maxNumber !== undefined ? Number(gameConfig.maxNumber) : 100;
+        const maxAtt = gameConfig.maxAttempts !== undefined ? Number(gameConfig.maxAttempts) : 10;
+
+        const target = Math.floor(Math.random() * (max - min + 1)) + min;
+
+        setGameState({
+            targetNumber: target,
+            minNumber: min,
+            maxNumber: max,
+            maxAttempts: maxAtt,
+            attemptsLeft: maxAtt,
+            attemptsUsed: 0,
+            status: 'active',
+            guesses: []
+        });
+        setFeedback(null);
+        setGuess('');
+        setShowGameOver(false);
     };
 
-    const fetchStats = async () => {
-        try {
-            const response = await axios.get(`${API_URL}/game/stats`, {
-                headers: getAuthHeaders()
-            });
-            setStats(response.data);
-        } catch (error) {
-            console.error('Failed to fetch stats:', error);
-        }
-    };
-
-    const startNewGame = async (customSettings) => {
-        try {
-            setLoading(true);
-            setFeedback(null);
-            setGuess('');
-            setShowGameOver(false);
-
-            const gameConfig = customSettings || settings;
-
-            const response = await axios.post(`${API_URL}/game/start`, {
-                minNumber: gameConfig.minNumber || 1,
-                maxNumber: gameConfig.maxNumber || 100,
-                maxAttempts: gameConfig.maxAttempts || 10
-            }, {
-                headers: getAuthHeaders()
-            });
-
-            setGameState({
-                gameId: response.data.gameId,
-                minNumber: response.data.minNumber,
-                maxNumber: response.data.maxNumber,
-                maxAttempts: response.data.maxAttempts,
-                attemptsLeft: response.data.attemptsLeft,
-                attemptsUsed: 0,
-                status: 'active',
-                guesses: []
-            });
-        } catch (error) {
-            console.error('Failed to start game:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleGuess = async (e) => {
+    const handleGuess = (e) => {
         e.preventDefault();
         if (!guess || !gameState || gameState.status !== 'active') return;
 
-        try {
-            setLoading(true);
-            const response = await axios.post(`${API_URL}/game/guess`, {
-                gameId: gameState.gameId,
-                guess: parseInt(guess, 10)
-            }, {
-                headers: getAuthHeaders()
-            });
-
-            setGameState(prev => ({
-                ...prev,
-                attemptsUsed: response.data.attemptsUsed,
-                attemptsLeft: response.data.attemptsLeft,
-                status: response.data.status,
-                guesses: response.data.guesses,
-                targetNumber: response.data.targetNumber
-            }));
-
-            setFeedback({
-                type: response.data.hint,
-                message: getFeedbackMessage(response.data.hint, response.data.targetNumber)
-            });
-
-            if (response.data.status !== 'active') {
-                setShowGameOver(true);
-                fetchStats();
-            }
-
-            setGuess('');
-        } catch (error) {
-            console.error('Failed to submit guess:', error);
+        const numGuess = parseInt(guess, 10);
+        if (isNaN(numGuess) || numGuess < gameState.minNumber || numGuess > gameState.maxNumber) {
             setFeedback({
                 type: 'error',
-                message: error.response?.data?.message || 'Failed to submit guess'
+                message: `Please enter a number between ${gameState.minNumber} and ${gameState.maxNumber}`
             });
-        } finally {
-            setLoading(false);
+            return;
         }
+
+        const newAttemptsUsed = gameState.attemptsUsed + 1;
+        const newGuesses = [...gameState.guesses, numGuess];
+        let newStatus = 'active';
+        let hint = '';
+
+        if (numGuess === gameState.targetNumber) {
+            newStatus = 'won';
+            hint = 'correct';
+            updateStats(true, newAttemptsUsed);
+        } else if (newAttemptsUsed >= gameState.maxAttempts) {
+            newStatus = 'lost';
+            hint = numGuess < gameState.targetNumber ? 'higher' : 'lower';
+            updateStats(false, newAttemptsUsed);
+        } else {
+            hint = numGuess < gameState.targetNumber ? 'higher' : 'lower';
+        }
+
+        setGameState(prev => ({
+            ...prev,
+            attemptsUsed: newAttemptsUsed,
+            attemptsLeft: prev.maxAttempts - newAttemptsUsed,
+            status: newStatus,
+            guesses: newGuesses
+        }));
+
+        setFeedback({
+            type: hint,
+            message: getFeedbackMessage(hint, gameState.targetNumber)
+        });
+
+        if (newStatus !== 'active') {
+            setShowGameOver(true);
+        }
+
+        setGuess('');
+    };
+
+    const updateStats = (won, attempts) => {
+        setStats(prev => {
+            const newStats = {
+                totalGames: prev.totalGames + 1,
+                currentStreak: won ? prev.currentStreak + 1 : 0,
+                bestScore: won
+                    ? (prev.bestScore === null || attempts < prev.bestScore ? attempts : prev.bestScore)
+                    : prev.bestScore
+            };
+            localStorage.setItem('guessmaster_stats', JSON.stringify(newStats));
+            return newStats;
+        });
     };
 
     const getFeedbackMessage = (hint, targetNumber) => {
@@ -143,15 +141,6 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
         return { title: 'Awaiting Input', hint: 'Make your best guess to proceed.' };
     };
 
-    if (!isAuthenticated) {
-        return (
-            <div className="game-page">
-                <h1 className="game-title">Guess the Number</h1>
-                <p className="game-subtitle">Please login to play the game.</p>
-            </div>
-        );
-    }
-
     const statusInfo = getStatusText();
     const attemptsPercent = gameState
         ? (gameState.attemptsLeft / gameState.maxAttempts) * 100
@@ -161,7 +150,7 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
         <div className="game-page">
             <h1 className="game-title">Guess the Number</h1>
             <p className="game-subtitle">
-                Focus your mind. Enter a number between <span className="highlight">1</span> and <span className="highlight">100</span> to break the code.
+                Focus your mind. Enter a number between <span className="highlight">{gameState?.minNumber || 1}</span> and <span className="highlight">{gameState?.maxNumber || 100}</span> to break the code.
             </p>
 
             {/* Status Card */}
@@ -182,7 +171,7 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
             </div>
 
             {/* Feedback Message */}
-            {feedback && gameState?.status === 'active' && (
+            {feedback && (
                 <div className={`feedback-message ${feedback.type}`}>
                     {feedback.message}
                 </div>
@@ -200,13 +189,13 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
                         onChange={(e) => setGuess(e.target.value)}
                         min={gameState?.minNumber || 1}
                         max={gameState?.maxNumber || 100}
-                        disabled={loading || gameState?.status !== 'active'}
+                        disabled={gameState?.status !== 'active'}
                     />
                 </div>
                 <button
                     type="submit"
                     className="guess-btn"
-                    disabled={loading || !guess || gameState?.status !== 'active'}
+                    disabled={!guess || gameState?.status !== 'active'}
                 >
                     Guess <FaArrowRight />
                 </button>
@@ -224,7 +213,7 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
                     <div className="stat-label">Best Score</div>
                     <div className="stat-value">
                         {stats.bestScore || '-'}
-                        {stats.bestScore && <span className="unit">tries</span>}
+                        {stats.bestScore && <span className="unit"> tries</span>}
                     </div>
                 </div>
                 <div className="stat-card">
@@ -245,7 +234,7 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
                                 : `The number was ${gameState?.targetNumber}. Better luck next time!`
                             }
                         </p>
-                        <button className="play-again-btn" onClick={startNewGame}>
+                        <button className="play-again-btn" onClick={() => startNewGame()}>
                             Play Again
                         </button>
                     </div>
@@ -256,3 +245,4 @@ const GamePage = forwardRef(function GamePage({ settings = {} }, ref) {
 });
 
 export default GamePage;
+
