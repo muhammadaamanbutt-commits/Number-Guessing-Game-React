@@ -4,22 +4,25 @@
     align-items: center;
     padding: 2rem;
     min-height: calc(100vh - 80px);
+    width: 100%;
 }
 
 .game-title {
-    font-size: 3rem;
+    font-size: clamp(2rem, 7vw, 3rem);
     font-weight: 700;
     font-style: italic;
     color: #ffffff;
     margin-bottom: 0.5rem;
     text-align: center;
+    line-height: 1.1;
 }
 
 .game-subtitle {
     color: #9ca3af;
-    font-size: 1.1rem;
+    font-size: clamp(0.95rem, 2.5vw, 1.1rem);
     text-align: center;
     margin-bottom: 2rem;
+    max-width: 640px;
 }
 
 .game-subtitle .highlight {
@@ -39,6 +42,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 1rem;
 }
 
 .status-info .status-label {
@@ -64,6 +68,7 @@
 
 .attempts-info {
     text-align: right;
+    flex: 0 1 220px;
 }
 
 .attempts-label {
@@ -78,11 +83,12 @@
 }
 
 .attempts-bar {
-    width: 180px;
+    width: min(180px, 100%);
     height: 8px;
     background: #374151;
     border-radius: 4px;
     overflow: hidden;
+    margin-left: auto;
 }
 
 .attempts-fill {
@@ -104,6 +110,7 @@
 .guess-input-wrapper {
     flex: 1;
     position: relative;
+    min-width: 0;
 }
 
 .guess-input-wrapper .hash-symbol {
@@ -139,6 +146,7 @@
 .guess-btn {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
     padding: 1rem 2rem;
     background: linear-gradient(135deg, #0ea5e9, #3b82f6);
@@ -149,6 +157,7 @@
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s ease;
+    white-space: nowrap;
 }
 
 .guess-btn:hover:not(:disabled) {
@@ -164,7 +173,7 @@
 /* Stats Cards */
 .stats-container {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     width: 100%;
     max-width: 600px;
@@ -176,6 +185,7 @@
     border-radius: 12px;
     padding: 1.5rem;
     text-align: center;
+    min-width: 0;
 }
 
 .stat-icon {
@@ -201,9 +211,10 @@
 }
 
 .stat-value {
-    font-size: 2rem;
+    font-size: clamp(1.5rem, 5vw, 2rem);
     font-weight: 700;
     color: #ffffff;
+    overflow-wrap: anywhere;
 }
 
 .stat-value .unit {
@@ -260,6 +271,7 @@
     align-items: center;
     justify-content: center;
     z-index: 1000;
+    padding: 1rem;
 }
 
 .game-over-modal {
@@ -268,11 +280,12 @@
     border-radius: 16px;
     padding: 2.5rem;
     text-align: center;
+    width: min(100%, 400px);
     max-width: 400px;
 }
 
 .game-over-modal h2 {
-    font-size: 2rem;
+    font-size: clamp(1.6rem, 6vw, 2rem);
     margin-bottom: 1rem;
 }
 
@@ -306,27 +319,82 @@
     box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
 }
 
-/* Responsive */
 @media (max-width: 640px) {
-    .game-title {
-        font-size: 2rem;
+    .game-page {
+        padding: 1.25rem 0;
     }
 
     .status-card {
         flex-direction: column;
         gap: 1rem;
         text-align: center;
+        padding: 1.25rem;
     }
 
     .attempts-info {
         text-align: center;
+        width: 100%;
+        flex-basis: auto;
+    }
+
+    .attempts-bar {
+        margin: 0 auto;
     }
 
     .guess-input-area {
         flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .guess-btn {
+        width: 100%;
+    }
+
+    .stats-container {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .stat-card {
+        padding: 1rem 0.6rem;
+    }
+
+    .stat-icon {
+        width: 34px;
+        height: 34px;
+        margin-bottom: 0.5rem;
+    }
+
+    .stat-label {
+        font-size: 0.62rem;
+    }
+
+    .feedback-message {
+        padding: 0.9rem 1rem;
+    }
+
+    .game-over-modal {
+        padding: 2rem 1.25rem;
+    }
+}
+
+@media (max-width: 420px) {
+    .status-card,
+    .feedback-message,
+    .guess-input-area,
+    .stats-container {
+        max-width: 100%;
     }
 
     .stats-container {
         grid-template-columns: 1fr;
+    }
+
+    .game-subtitle {
+        margin-bottom: 1.5rem;
+    }
+
+    .guess-input {
+        font-size: 1rem;
     }
 }
